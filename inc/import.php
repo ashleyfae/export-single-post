@@ -47,43 +47,40 @@ function esp_handle_import_submission(): void
 
     // Check file upload
     if (! isset($_FILES['esp_import_file']) || $_FILES['esp_import_file']['error'] !== UPLOAD_ERR_OK) {
-        wp_safe_redirect(add_query_arg('esp_error', 'upload', admin_url('tools.php?page=import-single-post')));
-        exit;
+        wp_die(__('File upload failed. Please try again.', 'export-single-post'));
     }
 
     $file = $_FILES['esp_import_file'];
 
-    // Validate file type
-    $file_info = wp_check_filetype($file['name']);
-    if ($file_info['ext'] !== 'json') {
-        wp_safe_redirect(add_query_arg('esp_error', 'filetype', admin_url('tools.php?page=import-single-post')));
-        exit;
+    // Validate file extension
+    $extension = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
+    if ($extension !== 'json') {
+        wp_die(sprintf(
+            __('Invalid file type: %s. Please upload a JSON file.', 'export-single-post')),
+            esc_html($extension)
+        );
     }
 
     // Read and decode JSON
-    $json_content = file_get_contents($file['tmp_name']); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
+    $json_content = file_get_contents($file['tmp_name']);
     if ($json_content === false) {
-        wp_safe_redirect(add_query_arg('esp_error', 'read', admin_url('tools.php?page=import-single-post')));
-        exit;
+        wp_die(__('Could not read the uploaded file.', 'export-single-post'));
     }
 
     $data = json_decode($json_content, true);
     if (json_last_error() !== JSON_ERROR_NONE) {
-        wp_safe_redirect(add_query_arg('esp_error', 'json', admin_url('tools.php?page=import-single-post')));
-        exit;
+        wp_die(__('Invalid JSON format.', 'export-single-post'));
     }
 
     // Validate JSON structure
     if (! esp_validate_import_structure($data)) {
-        wp_safe_redirect(add_query_arg('esp_error', 'structure', admin_url('tools.php?page=import-single-post')));
-        exit;
+        wp_die(__('Invalid export file structure. Missing required fields.', 'export-single-post'));
     }
 
     // Import post
     $post_id = esp_import_post($data['post']);
     if (is_wp_error($post_id)) {
-        wp_safe_redirect(add_query_arg('esp_error', 'post', admin_url('tools.php?page=import-single-post')));
-        exit;
+        wp_die(__('Failed to create post.', 'export-single-post'));
     }
 
     // Import postmeta
@@ -264,19 +261,8 @@ function esp_get_or_create_term(array $term_data, string $taxonomy): ?int
  */
 function esp_render_import_page(): void
 {
-    $error   = isset($_GET['esp_error']) ? sanitize_text_field(wp_unslash($_GET['esp_error'])) : '';
     $success = isset($_GET['esp_success']);
     $post_id = isset($_GET['esp_post_id']) ? absint($_GET['esp_post_id']) : 0;
-
-    $error_messages = [
-        'upload'    => __('File upload failed. Please try again.', 'export-single-post'),
-        'filetype'  => __('Invalid file type. Please upload a JSON file.', 'export-single-post'),
-        'read'      => __('Could not read the uploaded file.', 'export-single-post'),
-        'json'      => __('Invalid JSON format.', 'export-single-post'),
-        'structure' => __('Invalid export file structure. Missing required fields.', 'export-single-post'),
-        'post'      => __('Failed to create post.', 'export-single-post'),
-    ];
-
     ?>
     <div class="wrap">
         <h1><?php esc_html_e('Import Single Post', 'export-single-post'); ?></h1>
@@ -289,12 +275,6 @@ function esp_render_import_page(): void
                         <?php esc_html_e('Edit post', 'export-single-post'); ?>
                     </a>
                 </p>
-            </div>
-        <?php endif; ?>
-
-        <?php if ($error && isset($error_messages[$error])) : ?>
-            <div class="notice notice-error is-dismissible">
-                <p><?php echo esc_html($error_messages[$error]); ?></p>
             </div>
         <?php endif; ?>
 
